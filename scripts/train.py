@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import PROJECT_ROOT, get_settings
 from app.training.dataset import (
@@ -35,7 +38,16 @@ def main() -> None:
         default=str(PROJECT_ROOT / "models/artifacts/v1"),
     )
     parser.add_argument("--model-version", default="v1")
-    parser.add_argument("--rebuild-data", action="store_true")
+    parser.add_argument(
+        "--rebuild-data",
+        action="store_true",
+        help="Discard existing parquet and regenerate SYNTHETIC data (noise; debug only)",
+    )
+    parser.add_argument(
+        "--allow-below-gate",
+        action="store_true",
+        help="Keep the artifact and exit 0 even if accuracy is below the gate",
+    )
     args = parser.parse_args()
 
     train_path = Path(args.data)
@@ -61,24 +73,35 @@ def main() -> None:
         model_version=args.model_version,
     )
 
-    if result.metrics.accuracy < settings.ml_min_accuracy_gate:
-        msg = (
-            f"Model accuracy {result.metrics.accuracy:.3f} below gate "
-            f"{settings.ml_min_accuracy_gate:.3f}"
-        )
-        raise SystemExit(msg)
-
     print(json.dumps(
         {
             "artifact_dir": str(result.artifact_dir),
             "model_version": result.model_version,
+            "task": "binary_direction (up vs down)",
             "accuracy": result.metrics.accuracy,
+            "baseline_accuracy": result.metrics.baseline_accuracy,
+            "roc_auc": result.metrics.roc_auc,
             "macro_f1": result.metrics.macro_f1,
+            "per_class": result.metrics.per_class,
             "train_rows": result.train_rows,
             "test_rows": result.test_rows,
         },
         indent=2,
     ))
+
+    if result.metrics.accuracy < settings.ml_min_accuracy_gate:
+        msg = (
+            f"\nBinary accuracy {result.metrics.accuracy:.3f} is below gate "
+            f"{settings.ml_min_accuracy_gate:.3f} "
+            f"(majority baseline {result.metrics.baseline_accuracy:.3f}, "
+            f"ROC-AUC {result.metrics.roc_auc:.3f}). "
+            "Artifact was still written. "
+            "Re-run with --allow-below-gate to exit 0, or tune band_k/features."
+        )
+        if args.allow_below_gate:
+            print(msg)
+            return
+        raise SystemExit(msg)
 
 
 if __name__ == "__main__":

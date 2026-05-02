@@ -109,6 +109,8 @@ class PredictorService:
             probabilities,
             self._model.metadata.classes,
             request.context,
+            buy_threshold=self._settings.ml_buy_threshold,
+            avoid_threshold=self._settings.ml_avoid_threshold,
         )
         explanation, used_features = build_explanation(
             symbol=symbol,

@@ -8,7 +8,12 @@ import pandas as pd
 
 from app.features.builder import build_features
 from app.features.spec import FEATURE_NAMES, MIN_HISTORY_BARS
-from app.labels.labeling import assign_label, forward_return
+from app.labels.labeling import (
+    DEFAULT_BAND_K,
+    assign_label_vol_scaled,
+    daily_volatility,
+    forward_return,
+)
 from app.schemas.predict import RecommendationAction, TimeHorizon
 
 
@@ -27,6 +32,7 @@ def rows_from_price_series(
     volumes: list[float],
     *,
     horizon: TimeHorizon = TimeHorizon.MEDIUM,
+    band_k: float = DEFAULT_BAND_K,
 ) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     horizon_days = {TimeHorizon.SHORT: 5, TimeHorizon.MEDIUM: 20, TimeHorizon.LONG: 60}[
@@ -42,7 +48,8 @@ def rows_from_price_series(
         window_volumes = volumes[: end_idx + 1]
         future_prices = prices[end_idx : end_idx + horizon_days + 1]
         fwd = forward_return(future_prices, horizon_days)
-        label = assign_label(fwd)
+        vol = daily_volatility(window_prices)
+        label = assign_label_vol_scaled(fwd, vol, horizon_days, k=band_k)
         features = build_features(window_prices, window_volumes)
 
         row: dict[str, object] = {
@@ -85,12 +92,17 @@ def build_synthetic_dataset(
     symbols: list[str] | None = None,
     *,
     horizon: TimeHorizon = TimeHorizon.MEDIUM,
+    band_k: float = DEFAULT_BAND_K,
 ) -> pd.DataFrame:
     symbols = symbols or ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"]
     all_rows: list[dict[str, object]] = []
     for idx, symbol in enumerate(symbols):
         prices, volumes = generate_synthetic_series(seed=42 + idx)
-        all_rows.extend(rows_from_price_series(symbol, prices, volumes, horizon=horizon))
+        all_rows.extend(
+            rows_from_price_series(
+                symbol, prices, volumes, horizon=horizon, band_k=band_k
+            )
+        )
     return build_dataframe(all_rows)
 
 
