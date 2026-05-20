@@ -84,7 +84,7 @@ class PredictorService:
         )
         return response
 
-    def _context_summary(self, request: PredictRequest) -> str:
+    def _horizon_risk(self, request: PredictRequest) -> tuple[str, str]:
         horizon = (
             request.context.time_horizon.value
             if request.context and request.context.time_horizon
@@ -95,6 +95,10 @@ class PredictorService:
             if request.context and request.context.risk_tolerance
             else "medium"
         )
+        return horizon, risk
+
+    def _context_summary(self, request: PredictRequest) -> str:
+        horizon, risk = self._horizon_risk(request)
         return f"horizon={horizon}, risk={risk}"
 
     def _model_predict(
@@ -112,13 +116,15 @@ class PredictorService:
             buy_threshold=self._settings.ml_buy_threshold,
             avoid_threshold=self._settings.ml_avoid_threshold,
         )
+        horizon, risk = self._horizon_risk(request)
         explanation, used_features = build_explanation(
             symbol=symbol,
             action=action,
             confidence=confidence,
             features=features,
             importances=self._model.feature_importances(),
-            context_summary=self._context_summary(request),
+            horizon=horizon,
+            risk=risk,
         )
         return PredictResponse(
             symbol=symbol,
