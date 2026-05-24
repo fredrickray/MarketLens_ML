@@ -1,0 +1,91 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+pip-wheel-metadata/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Test / lint / type check
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+
+# --- Environment & secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+credentials.json
+
+# --- OS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- Logs ---
+*.log
+logs/
+
+# --- ML models & artifacts ---
+*.pt
+*.pth
+*.pkl
+*.pickle
+*.joblib
+*.onnx
+*.h5
+*.keras
+*.safetensors
+models/artifacts/*
+!models/artifacts/.gitkeep
+models/checkpoints/*
+!models/checkpoints/.gitkeep
+
+# --- Data (raw downloads & processed features) ---
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# --- Experiment tracking (future training phases) ---
+wandb/
+mlruns/
+.mlflow/
+
+# --- Notebooks (if added later) ---
+.ipynb_checkpoints/
+
+# --- Local tooling ---
+.python-version
