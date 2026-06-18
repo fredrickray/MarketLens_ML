@@ -1,22 +1,23 @@
 # MarketLens ML Service
 
-FastAPI inference service for [MarketLens API](../MarketLens_API). Implements the contract expected by the NestJS `MlClient` (`POST /predict`, `GET /health`).
+FastAPI inference service for [MarketLens API](../MarketLens_API). Trained baseline model with feature engineering, labeling, context-aware inference, and explainability.
 
 ## Project layout
 
 ```
 MarketLens_ML/
 ├── app/
-│   ├── main.py              # FastAPI app factory
-│   ├── config.py            # Env settings
-│   ├── api/routes/          # HTTP routes
-│   ├── schemas/             # Request/response models (Nest contract)
-│   └── services/            # Predictor (stub today → real model later)
-├── models/artifacts/        # Saved models (future phases)
-├── data/raw/                # Training data (future phases)
-├── tests/
-├── requirements.txt
-└── .env.example
+│   ├── features/          # Phase 1 — feature contract + builder
+│   ├── labels/            # Phase 2 — forward-return labeling
+│   ├── training/          # Phase 2–3 — dataset + trainer
+│   ├── models/            # Phase 3/6 — artifact registry
+│   ├── inference/         # Phase 4–5 — context policy + explainer
+│   ├── services/          # Predictor orchestration
+│   └── api/routes/        # /health, /predict
+├── data/processed/        # Parquet datasets
+├── models/artifacts/v1/   # model.joblib, metadata.json, metrics.json
+├── scripts/               # build_dataset, train, evaluate
+└── tests/
 ```
 
 ## Quick start
@@ -27,7 +28,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# Build data + train v1 artifact
+python scripts/build_dataset.py
+python scripts/train.py
+
+uvicorn app.main:app --reload --port 8000
 ```
 
 - Health: http://localhost:8000/health  
@@ -42,61 +48,52 @@ In `MarketLens_API/.env`:
 ML_SERVICE_URL=http://localhost:8000
 ML_SERVICE_MOCK=false
 ML_PREDICT_PATH=/predict
-# Optional shared secret (must match ML_API_KEY in this service)
-# ML_SERVICE_API_KEY=your-secret
 ```
 
-Restart the Nest API. Analysis calls will hit this service instead of the built-in mock.
+Restart the Nest API.
 
-## API contract
+## Feature contract (v1)
 
-### `GET /health`
+Requires **≥ 21** price/volume bars. Features:
 
-```json
-{
-  "status": "ok",
-  "service": "marketlens-ml",
-  "environment": "development",
-  "model_version": "stub-v0"
-}
+`return_1d`, `return_5d`, `return_10d`, `return_20d`, `volatility_20d`, `volume_ratio_5d`, `price_vs_sma_20`, `momentum_10d`
+
+## Training pipeline
+
+```bash
+# Synthetic data (default) or yfinance when available
+python scripts/build_dataset.py --source auto
+
+# Train RandomForest baseline
+python scripts/train.py --rebuild-data
+
+# Evaluate held-out test split
+python scripts/evaluate.py
 ```
 
-### `POST /predict`
+Artifacts written to `models/artifacts/v1/`:
 
-**Headers:** `Content-Type: application/json`  
-Optional: `X-API-Key` (required when `ML_API_KEY` is set in this service)
+- `model.joblib` — sklearn pipeline (scaler + RandomForest)
+- `metadata.json` — version, features, classes, trained_at
+- `metrics.json` — accuracy, macro F1, per-class scores
 
-**Body:**
+## Inference behavior
 
-```json
-{
-  "symbol": "AAPL",
-  "market_data": {
-    "prices": [195, 198, 200],
-    "volume": [1000000, 1100000, 1200000],
-    "timestamps": ["2026-01-01T00:00:00Z"]
-  },
-  "context": {
-    "time_horizon": "medium",
-    "risk_tolerance": "medium"
-  }
-}
+1. Build features from Nest `market_data`
+2. Model `predict_proba`
+3. **Context policy** adjusts probabilities using `time_horizon` + `risk_tolerance`
+4. **Explainer** returns top feature drivers in `explanation` and `features_used`
+
+If no artifact is loaded and `ML_USE_STUB_FALLBACK=true`, a simple stub is used.
+
+## Docker
+
+```bash
+docker build -t marketlens-ml .
+docker run -p 8000:8000 marketlens-ml
 ```
 
-**Response:**
-
-```json
-{
-  "symbol": "AAPL",
-  "action": "hold",
-  "confidence": 0.72,
-  "explanation": "...",
-  "model_version": "stub-v0",
-  "features_used": ["price_delta_pct"]
-}
-```
-
-`action` is one of: `buy`, `hold`, `avoid`.
+Train artifacts locally before building the image (Dockerfile copies `models/` and `data/processed/`).
 
 ## Tests
 
@@ -104,11 +101,11 @@ Optional: `X-API-Key` (required when `ML_API_KEY` is set in this service)
 pytest
 ```
 
-## Planned ML phases
+## Environment
 
-1. Feature engineering pipeline  
-2. Training scripts + artifact versioning  
-3. Real model inference in `PredictorService`  
-4. Explainability endpoints (optional)
-
-The current `PredictorService` is a **stub** aligned with the Nest mock so you can integrate end-to-end before training.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ML_MODEL_PATH` | `models/artifacts/v1` | Artifact directory |
+| `ML_USE_STUB_FALLBACK` | `true` | Use stub when model missing |
+| `ML_MIN_ACCURACY_GATE` | `0.45` | Fail `scripts/train.py` if below |
+| `ML_API_KEY` | empty | Optional `X-API-Key` auth |

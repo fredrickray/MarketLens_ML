@@ -1,15 +1,14 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import verify_api_key
-from app.config import Settings, get_settings
 from app.schemas.predict import PredictRequest, PredictResponse
 from app.services.predictor import PredictorService
 
 router = APIRouter(tags=["predict"])
 
 
-def get_predictor(settings: Settings = Depends(get_settings)) -> PredictorService:
-    return PredictorService(settings)
+def get_predictor(request: Request) -> PredictorService:
+    return request.app.state.predictor
 
 
 @router.post(
