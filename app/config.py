@@ -1,6 +1,9 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
@@ -14,11 +17,22 @@ class Settings(BaseSettings):
     ml_port: int = 8000
     ml_env: str = "development"
     ml_api_key: str = ""
-    ml_model_version: str = "stub-v0"
+    ml_model_version: str = "v1"
+    ml_model_path: str = "models/artifacts/v1"
+    ml_feature_set_version: str = "v1"
+    ml_use_stub_fallback: bool = True
+    ml_min_accuracy_gate: float = 0.45
 
     @property
     def api_key_required(self) -> bool:
         return len(self.ml_api_key.strip()) > 0
+
+    @property
+    def artifact_dir(self) -> Path:
+        path = Path(self.ml_model_path)
+        if not path.is_absolute():
+            return PROJECT_ROOT / path
+        return path
 
 
 @lru_cache
