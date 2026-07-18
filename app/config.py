@@ -19,9 +19,13 @@ class Settings(BaseSettings):
     ml_api_key: str = ""
     ml_model_version: str = "v1"
     ml_model_path: str = "models/artifacts/v1"
-    ml_feature_set_version: str = "v1"
+    ml_feature_set_version: str = "v2"
     ml_use_stub_fallback: bool = True
-    ml_min_accuracy_gate: float = 0.45
+    # Binary up/down accuracy gate. Random = 0.50, so this means "beats a coin flip".
+    ml_min_accuracy_gate: float = 0.50
+    # Decision band over P(up) for mapping to buy/hold/avoid at inference time.
+    ml_buy_threshold: float = 0.55
+    ml_avoid_threshold: float = 0.45
 
     @property
     def api_key_required(self) -> bool:

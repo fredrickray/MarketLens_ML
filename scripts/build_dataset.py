@@ -5,21 +5,24 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 from app.features.spec import FEATURE_SET_VERSION
+from app.labels.labeling import DEFAULT_BAND_K
 from app.training.dataset import (
     build_synthetic_dataset,
     manifest_from_df,
     save_processed,
     time_split,
 )
-from app.features.spec import FEATURE_SET_VERSION
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _try_yfinance_dataset(symbols: list[str]) -> object | None:
+def _try_yfinance_dataset(symbols: list[str], band_k: float) -> object | None:
     try:
         import yfinance as yf
     except ImportError:
@@ -35,7 +38,7 @@ def _try_yfinance_dataset(symbols: list[str]) -> object | None:
             continue
         prices = history["Close"].astype(float).tolist()
         volumes = history["Volume"].astype(float).tolist()
-        rows.extend(rows_from_price_series(symbol, prices, volumes))
+        rows.extend(rows_from_price_series(symbol, prices, volumes, band_k=band_k))
     if not rows:
         return None
     return build_dataframe(rows)
@@ -61,6 +64,12 @@ def main() -> None:
         choices=["auto", "synthetic", "yfinance"],
         default="auto",
     )
+    parser.add_argument(
+        "--band-k",
+        type=float,
+        default=DEFAULT_BAND_K,
+        help="Volatility-band factor for labeling (lower = fewer HOLD, more BUY/AVOID)",
+    )
     args = parser.parse_args()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
@@ -68,13 +77,13 @@ def main() -> None:
     source = args.source
 
     if source in {"auto", "yfinance"}:
-        df = _try_yfinance_dataset(symbols)
+        df = _try_yfinance_dataset(symbols, args.band_k)
         if df is not None:
             source = "yfinance"
 
     if df is None:
         source = "synthetic"
-        df = build_synthetic_dataset(symbols)
+        df = build_synthetic_dataset(symbols, band_k=args.band_k)
 
     train_df, test_df = time_split(df)
     output_path = Path(args.output)
@@ -94,6 +103,12 @@ def main() -> None:
     Path(args.manifest).write_text(json.dumps(manifest_payload, indent=2), encoding="utf-8")
 
     print(f"Dataset built from {source}: {len(df)} rows -> {output_path}")
+    print(f"Label band_k={args.band_k}  distribution:")
+    dist = df["label"].value_counts().to_dict()
+    total = max(len(df), 1)
+    for label in ("buy", "hold", "avoid"):
+        count = dist.get(label, 0)
+        print(f"  {label:>5}: {count:>6} ({count / total:6.1%})")
 
 
 if __name__ == "__main__":

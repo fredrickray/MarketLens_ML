@@ -52,11 +52,11 @@ ML_PREDICT_PATH=/predict
 
 Restart the Nest API.
 
-## Feature contract (v1)
+## Feature contract (v2)
 
 Requires **≥ 21** price/volume bars. Features:
 
-`return_1d`, `return_5d`, `return_10d`, `return_20d`, `volatility_20d`, `volume_ratio_5d`, `price_vs_sma_20`, `momentum_10d`
+`return_1d`, `return_5d`, `return_10d`, `return_20d`, `volatility_20d`, `volume_ratio_5d`, `price_vs_sma_20`, `rsi_14`, `sma_5_vs_sma_20`, `vol_ratio_5_20`, `volume_trend_5_20`
 
 ## Training pipeline
 

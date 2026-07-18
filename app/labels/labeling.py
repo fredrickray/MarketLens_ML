@@ -1,3 +1,5 @@
+import numpy as np
+
 from app.schemas.predict import RecommendationAction, TimeHorizon
 
 LABEL_CLASSES: tuple[RecommendationAction, ...] = (
@@ -35,5 +37,44 @@ def assign_label(
     if fwd_return >= buy_threshold:
         return RecommendationAction.BUY
     if fwd_return <= avoid_threshold:
+        return RecommendationAction.AVOID
+    return RecommendationAction.HOLD
+
+
+# Volatility-scaled labeling --------------------------------------------------
+#
+# A fixed +/-2% band over a 20-day horizon mislabels low- and high-volatility
+# stocks the same way and leaves HOLD ill-defined. Instead we label a move as
+# BUY/AVOID only when it exceeds a fraction of the stock's own typical movement
+# over the horizon, so classes stay balanced and HOLD means "within noise".
+
+DEFAULT_BAND_K = 0.3
+MIN_BAND = 0.01
+
+
+def daily_volatility(prices: list[float], window: int = 20) -> float:
+    if len(prices) < window + 1:
+        return 0.0
+    segment = np.asarray(prices[-(window + 1) :], dtype=np.float64)
+    returns = np.diff(segment) / np.maximum(segment[:-1], 1e-12)
+    return float(np.std(returns))
+
+
+def volatility_band(daily_vol: float, horizon_days: int, k: float = DEFAULT_BAND_K) -> float:
+    horizon_vol = daily_vol * (horizon_days**0.5)
+    return max(k * horizon_vol, MIN_BAND)
+
+
+def assign_label_vol_scaled(
+    fwd_return: float,
+    daily_vol: float,
+    horizon_days: int,
+    *,
+    k: float = DEFAULT_BAND_K,
+) -> RecommendationAction:
+    band = volatility_band(daily_vol, horizon_days, k)
+    if fwd_return >= band:
+        return RecommendationAction.BUY
+    if fwd_return <= -band:
         return RecommendationAction.AVOID
     return RecommendationAction.HOLD
